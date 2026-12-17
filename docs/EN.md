@@ -30,3 +30,5 @@ Historical partition changed from 0x07/LBA32768 to 0x0C/LBA63. Previous format m
 3. Run host mocks. Port the independent parser into card init with DMA buffers, preserve LCD ownership and cleanup. Check namespace import support; run before application context once, nonfatal on failure.
 4. Backup actual device prefix/NVS, MOD, storage and original host privately; verify board/flash identity, partition offsets and binaries before any flash. Local tested Host offset 0x10000, MOD 0xFA0000, storage 0xFE0000; **not universal or factory layout**. Preserve other regions. No flash binary/script supplied.
 5. Capture sanitized boot markers: sd-probe-start, summary, sd-probe-mounted-closed, sd-probe-end; validate PSRAM, app-ready and connection. Roll back to separately verified baseline on failures. Don't treat diagnostic success as general release readiness.
+
+See the subsequent I/O and speed research / 후속 입출력·속도 연구: [EN](SD-IO-EN.md) · [KO](SD-IO-KO.md).

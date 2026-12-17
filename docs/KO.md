@@ -78,3 +78,5 @@ SD 임시 마운트 경로: begin() → openSDRoot() → root.close() → finall
 
 ## 9. 공개 저장소 이용 방법
 이 저장소는 완전한 펌웨어가 아니라 수정 패치·독립 진단기·모의 시험·선별 증거를 공개한다. Stack-chan 로컬 패키지 2.1.0(정확한 원본 커밋 미확인), Moddable SDK 2d54ac4308501a03f45d4fcfe33beee45ee44ac4, ESP-IDF 6.1.0. 기존 수정 작업본을 기준으로 한 단계별 차이이므로 순정 upstream에 바로 적용된다고 보장하지 않는다. PH07.103 패치는 firmware/와 sdk/ 기준, 104B는 SDK 기준, 104C/D는 firmware 기준이다. 실제 장치 레이아웃 확인 없이 주소를 그대로 사용하지 말 것. 원본 바이너리·설정·MOD·개인 로그는 제외했다. README의 모의 시험을 먼저 실행하고 AGENTS.md 및 research.json을 읽을 것.
+
+See the subsequent I/O and speed research / 후속 입출력·속도 연구: [EN](SD-IO-EN.md) · [KO](SD-IO-KO.md).

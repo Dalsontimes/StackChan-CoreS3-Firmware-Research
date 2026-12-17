@@ -31,6 +31,24 @@
       "host_sha256": "3ccc6b1ead577587b9947498e164d04491bb196949f994dcba48e082f34f8580",
       "host_bytes": 8968816,
       "evidence": "evidence/PH07.104D"
+    },
+    "PH07.105": {
+      "role": "bounded_file_io_success",
+      "requested_khz": 4000,
+      "host_sha256": "72a390cb131e55844144fb175426ebfa6502ae5bfe225e0e6f6c8374bc81fb9d",
+      "evidence": "evidence/PH07.105",
+      "file_io_pass": true,
+      "bytes_verified": 131072,
+      "fnv1a": "28509dc5"
+    },
+    "PH07.106A": {
+      "role": "failed_clock_experiment",
+      "requested_khz": 25000,
+      "actual_khz": null,
+      "throughput": null,
+      "error": "ESP_ERR_INVALID_RESPONSE 0x108 send_csd",
+      "evidence": "evidence/PH07.106A",
+      "host_rollback_verified": true
     }
   },
   "observed": {
@@ -84,7 +102,9 @@
   "tests": {
     "sd_parser_mock_cases": 7,
     "lease_mock_cases": 3,
-    "namespace_mock_cases": 3
+    "namespace_mock_cases": 3,
+    "file_io_mock_cases": 4,
+    "speed_mock_cases": 2
   },
   "auto_format": false,
   "public_artifacts_exclude": [

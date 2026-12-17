@@ -1,0 +1,18 @@
+{
+  "read_integrity_pass": false,
+  "freq": null,
+  "trials": [],
+  "timing_includes_verification": true,
+  "markers": [
+    "[PH07.97 BOOT] sd-speed-start",
+    "[PH07.97 BOOT] sd-speed-FAIL-mount",
+    "[PH07.97 BOOT] sd-speed-end"
+  ],
+  "boot_observation": {
+    "rom_boots": 1,
+    "psram_test_ok": true,
+    "app_ready": true,
+    "management_connected": true,
+    "exception_count": 0
+  }
+}

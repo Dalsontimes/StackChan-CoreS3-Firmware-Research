@@ -1,0 +1,104 @@
+--- a/firmware/host/app/main.ts
++++ b/firmware/host/app/main.ts
+@@ -141,17 +141,15 @@
+     const networkReady = await bootServices.connectivity.network.ready
+     trace(`[main] network ready: ${networkReady.status}\n`)
+     bootMarker('network-'+networkReady.status)
+-    // PH07.105: bounded isolated file I/O test, before app context.
++    // PH07.106A: read-only 25 MHz qualification; never write benchmark data.
+     if (Modules.has('stackchan-sdcard')) {
+-      bootMarker('sd-io-start')
++      bootMarker('sd-speed-start')
+       try {
+-        const sd = Modules.importNow('stackchan-sdcard', true) as { bootFileIOProbe?: (mark: (stage: string) => void) => void }
+-        if (typeof sd.bootFileIOProbe === 'function') sd.bootFileIOProbe(bootMarker)
+-        else bootMarker('sd-io-unavailable')
+-      } catch (_) {
+-        bootMarker('sd-io-failed-nonfatal')
+-      }
+-      bootMarker('sd-io-end')
++        const sd = Modules.importNow('stackchan-sdcard', true) as { bootSpeedProbe?: (mark: (stage: string) => void) => void }
++        if (typeof sd.bootSpeedProbe === 'function') sd.bootSpeedProbe(bootMarker)
++        else bootMarker('sd-speed-unavailable')
++      } catch (_) { bootMarker('sd-speed-failed-nonfatal') }
++      bootMarker('sd-speed-end')
+     }
+     phase = 'context'
+     const preferences = loadPreferenceConfig()
+--- a/firmware/host/platforms/m5stackchan_cores3/manifest.json
++++ b/firmware/host/platforms/m5stackchan_cores3/manifest.json
+@@ -105,7 +105,7 @@
+       "mosi": 37,
+       "sck": 36,
+       "spi_port": "SPI3_HOST",
+-      "hz": 4000000
++      "hz": 25000000
+     }
+   }
+ }
+--- a/firmware/host/platforms/m5stackchan_cores3/sd-card.ts
++++ b/firmware/host/platforms/m5stackchan_cores3/sd-card.ts
+@@ -161,6 +161,49 @@
+   }
+ }
+ 
++// PH07.106A: read-only clock qualification using the known PH07.105 artifact.
++export function bootSpeedProbe(mark: (stage: string) => void): void {
++  let stage = 'mount'
++  begin.call(undefined)
++  try {
++    const root = openSDRoot()
++    try {
++      stage = 'directory'
++      const dir = root.openDirectory({ path: 'HANI105' })
++      try {
++        const data = dir.openDirectory({ path: 'DATA' })
++        try {
++          stage = 'file'
++          const file = data.openFile({ path: 'VERIFY.BIN', mode: 'r' })
++          try {
++            if (file.status().size !== 131072) throw Error('size')
++            for (let trial=1; trial<=3; trial++) {
++              stage = 'read-' + trial
++              let hash=2166136261
++              const started=Date.now()
++              for (let offset=0; offset<131072; offset+=4096) {
++                const a=new Uint8Array(file.read(4096,offset))
++                if(a.length!==4096) throw Error('short-read')
++                for(let i=0;i<a.length;i++){
++                  const p=offset+i
++                  if(a[i]!==((p^(p>>>8)^(p>>>16)^0x5a)&255)) throw Error('content')
++                  hash=Math.imul(hash^a[i],16777619)>>>0
++                }
++              }
++              const ms=Date.now()-started
++              if(hash!==0x28509dc5) throw Error('checksum')
++              mark('sd-speed-trial-'+trial+'-bytes-131072-ms-'+ms+'-fnv-'+hash.toString(16))
++            }
++          } finally { file.close() }
++        } finally { data.close() }
++      } finally { dir.close() }
++    } finally { root.close() }
++    mark('sd-speed-PASS')
++  } catch (_) {
++    mark('sd-speed-FAIL-'+stage)
++  } finally { end.call(undefined) }
++}
++
+ export default Object.freeze({
+   list(): string[] {
+     return withSDCard(listModFiles)
+--- a/sdk/modules/embedded/storage/files/esp32/files-vfs.c
++++ b/sdk/modules/embedded/storage/files/esp32/files-vfs.c
+@@ -334,6 +334,11 @@
+         if (err == ESP_OK) {
+             mib = (uint32_t)(((uint64_t)gCard->csd.capacity * gCard->csd.sector_size) / 1048576ULL);
+             stage = "sector0";
++            int actual_khz=0;
++            esp_err_t freq_err = sdspi_host_get_real_freq(gCard->host.slot, &actual_khz);
++            printf("[PH106 SD] requested_khz=%d negotiated_khz=%d actual_khz=%d freq_err=%d\n",
++                (int)host.max_freq_khz, (int)gCard->max_freq_khz, actual_khz, (int)freq_err);
++            fflush(stdout);
+             hani_sd_diagnostic(gCard);
+             // Heap DMA buffer, bounded 512-byte read only. No raw write/format.
+             uint8_t *sector = heap_caps_malloc(512, MALLOC_CAP_DMA);

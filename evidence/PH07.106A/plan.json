@@ -1,0 +1,10 @@
+{
+  "requested_khz": 25000,
+  "read_only": true,
+  "file": "HANI105/DATA/VERIFY.BIN",
+  "bytes_per_trial": 131072,
+  "trials": 3,
+  "expected_fnv1a": "28509dc5",
+  "timing": "Date.now includes read and verification, not raw SPI speed",
+  "installed": false
+}

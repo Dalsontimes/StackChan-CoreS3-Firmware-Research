@@ -1,0 +1,9 @@
+{
+  "bytes": 8972896,
+  "sha256": "72a390cb131e55844144fb175426ebfa6502ae5bfe225e0e6f6c8374bc81fb9d",
+  "bounded_file_io_test": true,
+  "expected_fnv1a": "28509dc5",
+  "sd_format_disabled": true,
+  "partition_unchanged": true,
+  "installed": false
+}

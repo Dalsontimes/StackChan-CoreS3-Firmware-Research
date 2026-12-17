@@ -1,0 +1,11 @@
+{
+  "directory": "HANI105",
+  "text": "NOTE.TXT",
+  "binary": "DATA/VERIFY.BIN",
+  "binary_bytes": 131072,
+  "expected_fnv1a": "28509dc5",
+  "skip_if_folder_exists": true,
+  "delete_existing": false,
+  "format": false,
+  "hardware_test": "pending"
+}
