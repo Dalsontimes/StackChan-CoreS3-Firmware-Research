@@ -1,0 +1,6 @@
+*.bin
+*.elf
+*.xsa
+*.pem
+.env*
+.DS_Store

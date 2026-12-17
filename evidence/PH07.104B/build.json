@@ -1,0 +1,11 @@
+{
+  "bytes": 8968816,
+  "sha256": "4479d6bff8192e20a490b42d8905467c88eaf8efadd89e3399d864bf97428316",
+  "readonly_probe": true,
+  "mock_tests": 7,
+  "psram_memtest": true,
+  "partition_unchanged": true,
+  "sd_format_disabled": true,
+  "obsolete_ioctl_wrapper_removed": true,
+  "installed": false
+}

@@ -1,0 +1,97 @@
+{
+  "schema_version": 1,
+  "date": "2026-12-17",
+  "hardware": {
+    "platform": "StackChan CoreS3-class ESP32-S3",
+    "flash_bytes": 16777216,
+    "sd_spi": {
+      "cs": 4,
+      "sck": 36,
+      "miso": 35,
+      "mosi": 37,
+      "hz": 4000000,
+      "shared_lcd_dc": 35
+    }
+  },
+  "toolchain": {
+    "esp_idf": "6.1.0",
+    "moddable_commit": "2d54ac4308501a03f45d4fcfe33beee45ee44ac4",
+    "stack_chan_local_version": "2.1.0",
+    "clean_upstream_reproduction_verified": false
+  },
+  "versions": {
+    "PH07.103": {
+      "role": "latest_safe_baseline",
+      "host_sha256": "5cad95f2d29017d7660ff4c94e03345574876550bc78af3304086b4ef7e0dc20",
+      "host_bytes": 8967056,
+      "evidence": "evidence/PH07.103"
+    },
+    "PH07.104D": {
+      "role": "sd_mount_research_candidate",
+      "host_sha256": "3ccc6b1ead577587b9947498e164d04491bb196949f994dcba48e082f34f8580",
+      "host_bytes": 8968816,
+      "evidence": "evidence/PH07.104D"
+    }
+  },
+  "observed": {
+    "sd_mount_closed": true,
+    "partition_type": "0x0C",
+    "start_lba": 63,
+    "partition_sectors": 125171649,
+    "bytes_per_sector": 512,
+    "sectors_per_cluster": 64,
+    "reserved_sectors": 32,
+    "fat_count": 2,
+    "fat_sectors_each": 15280,
+    "root_cluster": 2,
+    "fsinfo_lba": 64,
+    "fsinfo_valid": true,
+    "backup_lba": 69,
+    "backup_first_90_bytes_match": true,
+    "reads": 12,
+    "errors": 0,
+    "mismatches": 0,
+    "volumes": 1,
+    "rom_boots": 1,
+    "psram_test_ok": true,
+    "app_ready": true,
+    "management_connected": true,
+    "xs_exceptions": 0
+  },
+  "derived": {
+    "partition_bytes": 64087884288,
+    "cluster_bytes": 32768,
+    "data_clusters": 1955329
+  },
+  "uncertain": [
+    "historical format completion",
+    "original FAT32 mount failure root cause",
+    "GPIO35 contention as cause"
+  ],
+  "limitations": [
+    "64-bit printf malformed; disregard shifted values",
+    "file IO not tested by these versions",
+    "long duration and independent boot not verified",
+    "incremental patches only, no binaries"
+  ],
+  "source_paths": [
+    "patches/PH07.103-power-recovery.patch",
+    "patches/PH07.104B.patch",
+    "patches/PH07.104C.patch",
+    "patches/PH07.104D.patch",
+    "sd-probe/hani_sd_probe.h"
+  ],
+  "tests": {
+    "sd_parser_mock_cases": 7,
+    "lease_mock_cases": 3,
+    "namespace_mock_cases": 3
+  },
+  "auto_format": false,
+  "public_artifacts_exclude": [
+    "credentials",
+    "binary firmware",
+    "configured MOD",
+    "private flash dumps",
+    "raw logs"
+  ]
+}

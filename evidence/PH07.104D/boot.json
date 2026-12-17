@@ -1,0 +1,23 @@
+{
+  "usb_bytes": 5381,
+  "rom_boots": 1,
+  "psram_test_ok": true,
+  "app_ready": true,
+  "fresh_management_status": true,
+  "management_connected": true,
+  "sd_markers": [
+    "[PH07.97 BOOT] sd-probe-start",
+    "[PH104B SD] mbr slot=1 type=0c start=63 count=125171649",
+    "[PH104B SD] vbr lba=63 sig=1 jump=1 fat32label=1 exfat=0 bps=512 spc=64 reserved=32 fats=2 root=0 fat16=0 ver=0",
+    "[PH104B SD] bpb total=125171649 fat32=15280 hidden=63 rootcl=2 clusters=lu fsinfo=0 backup=1955329 plausible=0",
+    "[PH104B SD] fsinfo lba=64 valid=1",
+    "[PH104B SD] backup lba=69 sig=1 first90_match=1",
+    "[PH104B SD] mbr slot=2 type=00 start=0 count=0",
+    "[PH104B SD] mbr slot=3 type=00 start=0 count=0",
+    "[PH104B SD] mbr slot=4 type=00 start=0 count=0",
+    "[PH104B SD] summary reads=12 errors=0 mismatches=0 volumes=1",
+    "[PH07.97 BOOT] sd-probe-mounted-closed",
+    "[PH07.97 BOOT] sd-probe-end"
+  ],
+  "exception_count": 0
+}

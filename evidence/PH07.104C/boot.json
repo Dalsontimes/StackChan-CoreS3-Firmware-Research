@@ -1,0 +1,14 @@
+{
+  "usb_bytes": 6404,
+  "rom_boots": 1,
+  "psram_test_ok": true,
+  "app_ready": true,
+  "fresh_management_status": true,
+  "management_connected": true,
+  "sd_markers": [
+    "[PH07.97 BOOT] sd-probe-start",
+    "[PH07.97 BOOT] sd-probe-unavailable",
+    "[PH07.97 BOOT] sd-probe-end"
+  ],
+  "exception_count": 0
+}

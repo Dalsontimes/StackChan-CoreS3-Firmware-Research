@@ -1,0 +1,12 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+const src=fs.readFileSync(process.argv[2],'utf8');
+const {default:setup}=await import('data:text/javascript;base64,'+Buffer.from(src).toString('base64'));
+globalThis.trace=()=>{};
+let done=0;const writes=[];
+globalThis.power={getAxp2101Power(){return {readUint8(a){return a===0x62?0xa0:0x01},writeUint8(a,v){writes.push([a,v])}}}};
+setup(()=>done++);
+assert.equal(done,1);assert.equal(writes.length,9);assert.deepEqual(writes.at(-1),[0x62,0xad]);
+globalThis.power=undefined;setup(()=>done++);assert.equal(done,2);
+globalThis.power={getAxp2101Power(){throw Error('I2C unavailable')}};setup(()=>done++);assert.equal(done,3);
+console.log('PASS shared PMIC instance, unchanged register writes, continuation on missing or failed PMIC');

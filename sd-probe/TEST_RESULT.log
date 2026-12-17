@@ -1,0 +1,41 @@
+[PH104B SD] mbr slot=1 type=07 start=32768 count=125000000
+[PH104B SD] vbr lba=32768 sig=1 jump=1 fat32label=1 exfat=0 bps=512 spc=64 reserved=32 fats=2 root=0 fat16=0 ver=0
+[PH104B SD] bpb total=125000000 fat32=16000 hidden=32768 rootcl=2 clusters=1952624 fsinfo=1 backup=6 plausible=1
+[PH104B SD] fsinfo lba=32769 valid=1
+[PH104B SD] backup lba=32774 sig=1 first90_match=1
+[PH104B SD] mbr slot=2 type=00 start=0 count=0
+[PH104B SD] mbr slot=3 type=00 start=0 count=0
+[PH104B SD] mbr slot=4 type=00 start=0 count=0
+[PH104B SD] mbr slot=1 type=07 start=32768 count=125000000
+[PH104B SD] vbr lba=32768 sig=1 jump=1 fat32label=0 exfat=0 bps=512 spc=64 reserved=32 fats=2 root=0 fat16=0 ver=0
+[PH104B SD] bpb total=125000000 fat32=16000 hidden=32768 rootcl=2 clusters=1952624 fsinfo=1 backup=6 plausible=1
+[PH104B SD] fsinfo lba=32769 valid=1
+[PH104B SD] backup lba=32774 sig=1 first90_match=0
+[PH104B SD] mbr slot=2 type=00 start=0 count=0
+[PH104B SD] mbr slot=3 type=00 start=0 count=0
+[PH104B SD] mbr slot=4 type=00 start=0 count=0
+[PH104B SD] mbr slot=1 type=07 start=32768 count=125000000
+[PH104B SD] vbr lba=32768 sig=1 jump=1 fat32label=1 exfat=0 bps=512 spc=3 reserved=32 fats=2 root=0 fat16=0 ver=0
+[PH104B SD] bpb total=125000000 fat32=16000 hidden=32768 rootcl=2 clusters=41655989 fsinfo=1 backup=6 plausible=0
+[PH104B SD] mbr slot=2 type=00 start=0 count=0
+[PH104B SD] mbr slot=3 type=00 start=0 count=0
+[PH104B SD] mbr slot=4 type=00 start=0 count=0
+[PH104B SD] mbr slot=1 type=07 start=32768 count=125000000
+[PH104B SD] unstable lba=32768 try=2
+[PH104B SD] mbr slot=2 type=00 start=0 count=0
+[PH104B SD] mbr slot=3 type=00 start=0 count=0
+[PH104B SD] mbr slot=4 type=00 start=0 count=0
+[PH104B SD] mbr slot=1 type=07 start=32768 count=125000000
+[PH104B SD] read-error lba=32768 try=1 err=-7
+[PH104B SD] mbr slot=2 type=00 start=0 count=0
+[PH104B SD] mbr slot=3 type=00 start=0 count=0
+[PH104B SD] mbr slot=4 type=00 start=0 count=0
+[PH104B SD] mbr slot=1 type=07 start=32768 count=125000000
+[PH104B SD] mbr slot=2 type=00 start=0 count=0
+[PH104B SD] mbr slot=3 type=00 start=0 count=0
+[PH104B SD] mbr slot=4 type=00 start=0 count=0
+[PH104B SD] mbr slot=1 type=ee start=32768 count=125000000
+[PH104B SD] mbr slot=2 type=00 start=0 count=0
+[PH104B SD] mbr slot=3 type=00 start=0 count=0
+[PH104B SD] mbr slot=4 type=00 start=0 count=0
+PASS 7 scenarios

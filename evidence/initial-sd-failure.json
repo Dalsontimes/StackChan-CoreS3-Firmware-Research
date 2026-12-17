@@ -1,0 +1,7 @@
+{
+  "stage": "mount",
+  "code": "fat 0xffffffff fr=13 61119MiB s=55aa p=07 l=32768 b=55aa k=0 z=0 c=0 e=0",
+  "duration_ms": 88,
+  "measured_at": 1797444315.877425,
+  "received_at": 1797444316.980425
+}

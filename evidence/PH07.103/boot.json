@@ -1,0 +1,8 @@
+{
+  "rom_boots": 1,
+  "psram_test_ok": true,
+  "app_ready": true,
+  "fresh_management_status": true,
+  "management_connected": true,
+  "exception_count": 0
+}

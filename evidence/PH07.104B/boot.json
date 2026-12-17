@@ -1,0 +1,10 @@
+{
+  "usb_bytes": 6307,
+  "rom_boots": 1,
+  "psram_test_ok": true,
+  "app_ready": true,
+  "fresh_management_status": true,
+  "management_connected": true,
+  "sd_markers": [],
+  "exception_count": 0
+}

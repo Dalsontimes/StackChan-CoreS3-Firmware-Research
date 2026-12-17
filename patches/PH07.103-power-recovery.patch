@@ -1,0 +1,146 @@
+--- a/firmware/host/modules/power/battery-manifest.architecture.ts
++++ b/firmware/host/modules/power/battery-manifest.architecture.ts
+@@ -36,12 +36,12 @@
+   for (const platform of ['esp32/m5stack_cores3', 'esp32/m5stackchan_cores3', 'esp32/stackchan_rt']) {
+     assert.equal(
+       manifest.platforms[platform].modules?.['axp2101-power-capture'],
+-      './platforms/axp2101-power-capture',
++      platform === 'esp32/m5stackchan_cores3' ? './platforms/axp2101-power-access' : './platforms/axp2101-power-capture',
+       `${platform} should provide the shared PMIC capture module`,
+     )
+-    assert.ok(
+-      manifest.platforms[platform].preload?.includes('axp2101-power-capture'),
+-      `${platform} should install PMIC capture before target setup constructs the AXP2101`,
++    assert.equal(
++      Boolean(manifest.platforms[platform].preload?.includes('axp2101-power-capture')),
++      platform !== 'esp32/m5stackchan_cores3',
+     )
+     assert.equal(
+       manifest.platforms[platform].modules?.['embedded:peripheral/Power/axp2101'],
+--- a/firmware/host/modules/power/manifest.json
++++ b/firmware/host/modules/power/manifest.json
+@@ -9,7 +9,9 @@
+   },
+   "platforms": {
+     "esp32/m5stack": {
+-      "include": ["$(MODULES)/pins/smbus/manifest.json"],
++      "include": [
++        "$(MODULES)/pins/smbus/manifest.json"
++      ],
+       "modules": {
+         "battery-status": "./platforms/ip5306-battery-status"
+       }
+@@ -29,21 +31,24 @@
+         "axp2101-power-capture": "./platforms/axp2101-power-capture",
+         "battery-status": "./platforms/axp2101-battery-status"
+       },
+-      "preload": ["axp2101-power-capture"]
++      "preload": [
++        "axp2101-power-capture"
++      ]
+     },
+     "esp32/m5stackchan_cores3": {
+       "modules": {
+-        "axp2101-power-capture": "./platforms/axp2101-power-capture",
+-        "battery-status": "./platforms/axp2101-battery-status"
+-      },
+-      "preload": ["axp2101-power-capture"]
++        "battery-status": "./platforms/axp2101-battery-status",
++        "axp2101-power-capture": "./platforms/axp2101-power-access"
++      }
+     },
+     "esp32/stackchan_rt": {
+       "modules": {
+         "axp2101-power-capture": "./platforms/axp2101-power-capture",
+         "battery-status": "./platforms/axp2101-battery-status"
+       },
+-      "preload": ["axp2101-power-capture"]
++      "preload": [
++        "axp2101-power-capture"
++      ]
+     }
+   },
+   "typescript": {
+--- /dev/null
++++ b/firmware/host/modules/power/platforms/axp2101-power-access.ts
+@@ -0,0 +1,6 @@
++type PowerRegisterIO = { readUint8(register: number): number; writeUint8(register: number, value: number): void }
++type PowerEnvironment = { power?: { getAxp2101Power?: () => PowerRegisterIO } }
++/** Reference the SDK-owned PMIC; never mutate a preloaded class prototype. */
++export function getAxp2101Power(): PowerRegisterIO | undefined {
++  return (globalThis as typeof globalThis & PowerEnvironment).power?.getAxp2101Power?.()
++}
+--- a/firmware/host/platforms/m5stackchan_cores3/manifest.json
++++ b/firmware/host/platforms/m5stackchan_cores3/manifest.json
+@@ -15,7 +15,6 @@
+   "modules": {
+     "hani-boot-marker": "./hani-boot-marker",
+     "m5stackchan-screen": "./host/screen",
+-    "axp2101-power-capture": "../../modules/power/platforms/axp2101-power-capture",
+     "embedded:sensor/Touch/FT6x06": "./host/ft6206_async_m5stackchan",
+     "setup/m5stackchan-power": "./setup-target",
+     "stackchan-sdcard": "./sd-card",
+@@ -23,9 +22,6 @@
+     "stackchan-sdroot": "./sd-root",
+     "sdk-board-provider": "$(BUILD)/devices/esp32/targets/m5stack_cores3/host/provider"
+   },
+-  "preload": [
+-    "axp2101-power-capture"
+-  ],
+   "config": {
+     "screen": "m5stackchan-screen",
+     "driver": {
+--- a/firmware/host/platforms/m5stackchan_cores3/setup-target.js
++++ b/firmware/host/platforms/m5stackchan_cores3/setup-target.js
+@@ -1,11 +1,9 @@
+-import { getAxp2101Power } from 'axp2101-power-capture'
+-
+ // Mirrors the CoreS3 power-rail setup used by M5Stack/StackChan firmware
+ // (`firmware/main/hal/board/stackchan.cc` near the AXP2101 init path) and the
+ // X-Powers AXP2101 register map for DCDC/ALDO/BLDO/LDO and charge-control fields.
+ /** Apply Stack-chan rail and expander settings to the SDK-created power devices. */
+ function patchStackChanPower() {
+-  const axp2101 = getAxp2101Power()
++  const axp2101 = globalThis.power?.getAxp2101Power?.()
+   if (!axp2101) throw new Error('AXP2101 power instance is unavailable')
+ 
+   const data = axp2101.readUint8(0x90)
+--- a/sdk/build/devices/esp32/targets/m5stack_cores3/setup-target.js
++++ b/sdk/build/devices/esp32/targets/m5stack_cores3/setup-target.js
+@@ -244,6 +244,11 @@
+ 		this.expander.writeUint8Mask(0x03, 0b00100000, 0xff);
+ 	}
+ 
++	// Expose the existing instance without modifying its prototype at runtime.
++	getAxp2101Power() {
++		return this.#axp2101;
++	}
++
+ 	getPekState() {
+ 		return this.#axp2101.getPekState();
+ 	}
+--- a/sdk/xs/platforms/esp/xsPlatform.c
++++ b/sdk/xs/platforms/esp/xsPlatform.c
+@@ -205,6 +205,22 @@
+ void fxAbort(txMachine* the, int status)
+ {
+ 	printf("[PH07.102 XS] abort status=%d caller=%p\n", status, __builtin_return_address(0)); fflush(stdout);
++#if ESP32
++ if (the && status == XS_UNHANDLED_EXCEPTION_EXIT) {
++   mxTry(the) {
++     mxPush(mxException);
++     mxGetID(mxID(_message));
++     if ((the->stack->kind == XS_STRING_KIND) || (the->stack->kind == XS_STRING_X_KIND)) {
++       printf("[PH07.103 XS] exception: %.200s\n", the->stack->value.string);
++       fflush(stdout);
++     }
++     mxPop();
++   }
++   mxCatch(the) {
++     printf("[PH07.103 XS] exception unavailable\n"); fflush(stdout);
++   }
++ }
++#endif
+ #if MODDEF_XS_TEST && MODDEF_SOFTRESET
+ 	if (XS_DEBUGGER_EXIT == status) {
+ 		modSoftReset();

@@ -1,0 +1,11 @@
+{
+  "bytes": 8968816,
+  "sha256": "4f94eb09a48a55c09d8364390ff4eb91b332159307396f32efe7d829e9f6f380",
+  "readonly_probe": true,
+  "boot_once_before_context": true,
+  "lease_tests": 3,
+  "psram_memtest": true,
+  "partition_unchanged": true,
+  "sd_format_disabled": true,
+  "installed": false
+}

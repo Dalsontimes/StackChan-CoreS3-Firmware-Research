@@ -1,0 +1,44 @@
+--- a/host/app/main.ts
++++ b/host/app/main.ts
+@@ -141,6 +141,21 @@
+     const networkReady = await bootServices.connectivity.network.ready
+     trace(`[main] network ready: ${networkReady.status}\n`)
+     bootMarker('network-'+networkReady.status)
++    // PH07.104C: run once before context/behavior creation; no remote actions.
++    // The board's synchronous LCD/SD handoff surrounds the temporary mount.
++    if (Modules.has('stackchan-sdcard')) {
++      bootMarker('sd-probe-start')
++      try {
++        const sd = Modules.importNow('stackchan-sdcard') as { bootReadOnlyProbe?: () => void }
++        if (typeof sd.bootReadOnlyProbe === 'function') {
++          sd.bootReadOnlyProbe()
++          bootMarker('sd-probe-mounted-closed')
++        } else bootMarker('sd-probe-unavailable')
++      } catch (_) {
++        bootMarker('sd-probe-failed-nonfatal')
++      }
++      bootMarker('sd-probe-end')
++    }
+     phase = 'context'
+     const preferences = loadPreferenceConfig()
+     const ownedDock = dockRuntime
+--- a/host/platforms/m5stackchan_cores3/sd-card.ts
++++ b/host/platforms/m5stackchan_cores3/sd-card.ts
+@@ -20,6 +20,17 @@
+   }
+ }
+ 
++// Diagnostic candidate only: bounded boot mount, no file opens, no cached root.
++export function bootReadOnlyProbe(): void {
++  begin.call(undefined)
++  try {
++    const root = openSDRoot()
++    root.close()
++  } finally {
++    end.call(undefined)
++  }
++}
++
+ export default Object.freeze({
+   list(): string[] {
+     return withSDCard(listModFiles)

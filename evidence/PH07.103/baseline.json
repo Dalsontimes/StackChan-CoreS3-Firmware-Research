@@ -1,0 +1,28 @@
+{
+  "version": "PH07.103",
+  "designation": "LATEST_SAFE_BASELINE",
+  "verified_at": "2026-12-17T11:16:12.330611+09:00",
+  "host_address": "0x10000",
+  "host_sha256": "5cad95f2d29017d7660ff4c94e03345574876550bc78af3304086b4ef7e0dc20",
+  "mod_address": "0xfa0000",
+  "mod_version": "PH07.95",
+  "verified": [
+    "host flash digest",
+    "preserved MOD/NVS/storage at install",
+    "PSRAM test",
+    "one observed boot",
+    "XS initialization",
+    "app ready",
+    "Wi-Fi IP assignment",
+    "studio management connection",
+    "current live control and menu connections",
+    "PMIC and battery mock tests"
+  ],
+  "pending": [
+    "USB disconnected independent boot",
+    "extended runtime stability",
+    "actual battery display and audio and menu visual verification"
+  ],
+  "factory_backup_unchanged": true,
+  "sd_format_prohibited": true
+}
