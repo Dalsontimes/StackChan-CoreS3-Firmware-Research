@@ -1,0 +1,110 @@
+--- a/host/modules/audio/platforms/m5stackchan-cores3/esp32-opus-decoder.c
++++ b/host/modules/audio/platforms/m5stackchan-cores3/esp32-opus-decoder.c
+@@ -13,14 +13,20 @@
+ #include "esp_heap_caps.h"
+ #include "esp_opus_dec.h"
+ #include "esp_timer.h"
++#include <stdio.h>
++#include "freertos/FreeRTOS.h"
++#include "freertos/task.h"
+ 
++#include "tempo25.h"
++#include "nvs.h"
+ #define OPUS_MAX_PACKET_BYTES 1275
+ #if MODDEF_STACKCHAN_REALTIME
+ extern int stackchanRealtimeMediaInit(void);
+ #endif
+ typedef struct {
+-	void *handle;
+-	uint32_t outputBytes;
++	void *handle; int debt24, tempo24, speed25; uint32_t extra24;
++	uint32_t outputBytes, frameUs, frames, late, gap, bad;
++	int64_t lastStart, lastLog;
+ } xsESP32OpusRecord;
+ 
+ static esp_opus_dec_frame_duration_t frameDurationForMilliseconds(int milliseconds)
+@@ -39,6 +45,11 @@
+ 	xsESP32OpusRecord *decoder = data;
+ 	if (!decoder)
+ 		return;
++ if (decoder->frames) {
++  printf("[VOICE-R18] close frames=%u late=%u gap=%u bad=%u\n", (unsigned)decoder->frames,
++   (unsigned)decoder->late,(unsigned)decoder->gap,(unsigned)decoder->bad);
++  fflush(stdout);
++ }
+ 	if (decoder->handle)
+ 		esp_opus_dec_close(decoder->handle);
+ 	c_free(decoder);
+@@ -74,6 +85,20 @@
+ 	if (!decoder)
+ 		xsUnknownError("no memory for Opus decoder");
+ 	decoder->outputBytes = sampleRate * frameDuration / 1000 * sizeof(int16_t);
++ decoder->frameUs = frameDuration * 1000;
++ decoder->tempo24 = sampleRate==24000 && frameDuration==60;
++ if(decoder->tempo24) {
++  int32_t pct=93;
++  nvs_handle_t h;
++  if(nvs_open("hani-studio",NVS_READONLY,&h)==ESP_OK){
++   if(nvs_get_i32(h,"xz-speed",&pct)!=ESP_OK || pct<85 || pct>100)pct=93;
++   nvs_close(h);
++  }
++  decoder->speed25=pct;
++  printf("[VOICE-R25] speed_pct=%d\n",(int)pct);
++  if(pct==100)decoder->tempo24=0;
++  else decoder->outputBytes+=EXTRA24*2;
++ }
+ 	internalBefore = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+ 	psramBefore = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+ 	if (ESP_AUDIO_ERR_OK != esp_opus_dec_open(&config, sizeof(config), &decoder->handle)) {
+@@ -83,6 +108,10 @@
+ 	internalAfter = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
+ 	psramAfter = heap_caps_get_free_size(MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+ 	xsmcSetHostData(xsThis, decoder);
++ printf("[VOICE-R18] open rate=%d frame_ms=%d output=%u priority=%u core=%d\n",
++  sampleRate,frameDuration,(unsigned)decoder->outputBytes,(unsigned)uxTaskPriorityGet(NULL),xPortGetCoreID());
++ fflush(stdout);
++
+ 
+ 	xsmcSetInteger(xsResult, internalBefore > internalAfter ? internalBefore - internalAfter : 0);
+ 	xsmcSet(xsThis, xsID("internalHeapBytes"), xsResult);
+@@ -125,10 +154,38 @@
+ 	raw.len = inputBytes;
+ 	raw.frame_recover = ESP_AUDIO_DEC_RECOVERY_NONE;
+ 	frame.buffer = output;
+-	frame.len = outputBytes;
++	frame.len = decoder->tempo24 ? FRAME24*2 : outputBytes;
+ 	startedAt = esp_timer_get_time();
+ 	result = esp_opus_dec_decode(decoder->handle, &raw, &frame, &info);
+-	xsmcSetInteger(xsResult, (xsIntegerValue)(esp_timer_get_time() - startedAt));
++ if (decoder->tempo24 && result==ESP_AUDIO_ERR_OK && raw.consumed==inputBytes && frame.decoded_size==FRAME24*2) {
++  int extra=stretch25((int16_t *)output,&decoder->debt24,decoder->speed25);
++  frame.decoded_size+=extra*2;
++  decoder->extra24+=extra;
++  if ((decoder->frames+1)%100==0) {
++   printf("[VOICE-R24] frames=%u extra_samples=%u\n",(unsigned)(decoder->frames+1),(unsigned)decoder->extra24);
++   fflush(stdout);
++  }
++ }
++ int64_t endedAt=esp_timer_get_time();
++ uint32_t elapsed=(uint32_t)(endedAt-startedAt);
++ int64_t interval=decoder->lastStart?startedAt-decoder->lastStart:0;
++ decoder->lastStart=startedAt;
++ decoder->frames++;
++ int anomaly=0;
++ if(elapsed>=decoder->frameUs){decoder->late++;anomaly=1;}
++ // Ignore long between-utterance pauses. Short inter-call gaps are indicative,
++ // not evidence of dropped packets (WebSocket has no audio sequence here).
++ if(interval>(decoder->frameUs*3/2)&&interval<=500000){decoder->gap++;anomaly=1;}
++ if(result!=ESP_AUDIO_ERR_OK||raw.consumed!=inputBytes||!frame.decoded_size||
++   frame.decoded_size>outputBytes||(frame.decoded_size&1)){decoder->bad++;anomaly=1;}
++ if(anomaly&&(!decoder->lastLog||endedAt-decoder->lastLog>=1000000)){
++  decoder->lastLog=endedAt;
++  printf("[VOICE-R18] frames=%u late=%u gap=%u bad=%u decode_us=%u interval_us=%u\n",
++   (unsigned)decoder->frames,(unsigned)decoder->late,(unsigned)decoder->gap,(unsigned)decoder->bad,
++   (unsigned)elapsed,(unsigned)interval);
++  fflush(stdout);
++ }
++	xsmcSetInteger(xsResult, (xsIntegerValue)elapsed);
+ 	xsmcSet(xsThis, xsID("decodeUs"), xsResult);
+ 	if (ESP_AUDIO_ERR_OK != result)
+ 		xsUnknownError("ESP Opus decode failed");

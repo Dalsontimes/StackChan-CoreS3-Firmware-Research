@@ -1,0 +1,357 @@
+--- a/modules/embedded/io/audio/out/esp32/audioout-esp32.c
++++ b/modules/embedded/io/audio/out/esp32/audioout-esp32.c
+@@ -27,6 +27,9 @@
+ #include "driver/i2s_pdm.h"
+ #include "driver/i2s_std.h"
+ #include "freertos/task.h"
++#include "esp_timer.h"
++#include <stdio.h>
++#include "esp_heap_caps.h"
+ 
+ #ifdef MODDEF_AUDIOOUT_AMPLIFIER_POWER
+ 	#include "modGPIO.h"
+@@ -85,6 +88,11 @@
+ 
+ 	uint8_t				*stagingBuffer;
+ 	uint32_t			stagingOffset;
++	uint8_t *fifo22; uint32_t rd22,wr22,pos22,peak22,quit22,done22,max22,errors22,mode22,prime23,gap23,earlyMax25,earlyEmpty25,firstGap25,primeWait25;
++uint32_t sentCount, lastWriteCount, draining, inWritable;
++uint32_t diagCalls, diagPartial, diagErrors, diagTimeouts, diagBytes, diagMaxUs;
++	uint32_t feedBytes, feedSeen, feedOpening, feedCount, feedPartial, feedDryPending, feedDryClosed, feedDryRuns, feedDryLongest, feedLastUs, feedGapMaxUs, feedStartUs, feedFirstUs, heapStart, largestStart;
++
+ 
+ 	i2s_chan_handle_t	tx_handle;
+ 
+@@ -115,9 +123,75 @@
+ 	C_NULL
+ };
+ 
++#define FIFO22 40
++#define GET22(x) __atomic_load_n(&(x), __ATOMIC_ACQUIRE)
++#define PUT22(x,v) __atomic_store_n(&(x), (v), __ATOMIC_RELEASE)
++static esp_err_t audioR01Write(AudioOut, const void *, size_t, size_t *, uint32_t);
++static void pump22(void *arg) {
++ AudioOut a=arg;
++ uint32_t rd=0, pos=0, last=0, first=0;
++ while (!GET22(a->quit22)) {
++  uint32_t pending=GET22(a->wr22)-rd;
++  if (!pending) {vTaskDelay(1);continue;}
++  uint32_t now=(uint32_t)esp_timer_get_time();
++  if (!first) first=now;
++  if (!rd && pending<39 && !GET22(a->draining) && now-first<2150000) {vTaskDelay(1);continue;}
++  if(!rd) {a->prime23=pending; a->primeWait25=now-first;}
++  size_t n=0;
++  esp_err_t e=audioR01Write(a,a->fifo22+pos*a->dma_buf_size,a->dma_buf_size,&n,200);
++  now=(uint32_t)esp_timer_get_time();
++  if (rd && rd<=70 && now-last>a->earlyMax25) a->earlyMax25=now-last;
++  if (rd && now-last>256000) {
++   if(!a->firstGap25)a->firstGap25=rd;
++   if(rd<=70)a->earlyEmpty25++;
++   a->gap23++;
++  }
++  if (rd && now-last>a->max22) a->max22=now-last;
++  last=now;
++  if (e!=ESP_OK || n!=a->dma_buf_size) a->errors22++;
++  pos=(pos+1)%FIFO22;
++  PUT22(a->rd22,++rd);
++ }
++ PUT22(a->done22,1);
++ vTaskDelete(NULL);
++}
++static void end22(AudioOut a) {
++ if(!a->fifo22)return;
++ PUT22(a->quit22,1);
++ while(!GET22(a->done22)) vTaskDelay(1);
++ printf("[AUDIO-R25] prime_us=%u early_max_us=%u early_gaps=%u first_gap_block=%u\n",
++  (unsigned)a->primeWait25,(unsigned)a->earlyMax25,(unsigned)a->earlyEmpty25,(unsigned)a->firstGap25);
++ printf("[AUDIO-R23] prime=%u gaps256=%u\n",(unsigned)a->prime23,(unsigned)a->gap23);
++ printf("[AUDIO-R22] queued=%u sent=%u max_write_gap_us=%u errors=%u peak=%u\n",
++  (unsigned)a->wr22,(unsigned)a->rd22,(unsigned)a->max22,(unsigned)a->errors22,(unsigned)a->peak22);
++ heap_caps_free(a->fifo22);a->fifo22=NULL;
++}
++static void begin22(AudioOut a) {
++ if(!a->onWritable || a->elements || a->task || a->sampleRate!=24000 ||
++    a->numChannels!=1 || a->bitsPerSample!=16 || a->fifo22)return;
++ a->fifo22=heap_caps_malloc(FIFO22*a->dma_buf_size,MALLOC_CAP_SPIRAM|MALLOC_CAP_8BIT);
++ if(!a->fifo22)return;
++ a->primeWait25=a->earlyMax25=a->earlyEmpty25=a->firstGap25=a->gap23=a->prime23=a->quit22=a->done22=a->rd22=a->wr22=a->pos22=a->peak22=a->max22=a->errors22=0;
++ if(xTaskCreate(pump22,"pcm22",4096,a,7,NULL)!=pdPASS){
++  heap_caps_free(a->fifo22);a->fifo22=NULL;return;
++ }
++ a->bytesWritable=FIFO22*a->dma_buf_size;
++}
++static esp_err_t queue22(AudioOut a,const void *src,size_t n,size_t *written,uint32_t timeout) {
++ if(!a->fifo22)return audioR01Write(a,src,n,written,timeout);
++ uint32_t used=a->wr22-GET22(a->rd22);
++ if(used>=FIFO22 || n!=a->dma_buf_size){*written=0;return ESP_FAIL;}
++ c_memcpy(a->fifo22+a->pos22*n,src,n);
++ a->pos22=(a->pos22+1)%FIFO22;
++ if(used+1>a->peak22)a->peak22=used+1;
++ PUT22(a->wr22,a->wr22+1);
++ *written=n;return ESP_OK;
++}
++
+ static void audioOutRelease(AudioOut audioOut)
+ {
+-	if (audioOut->task) {
++	end22(audioOut);
++if (audioOut->task) {
+ 		xTaskNotify(audioOut->task, 2, eSetValueWithOverwrite);	// end task
+ 		while (audioOut->task)
+ 			modDelayMilliseconds(1);
+@@ -127,6 +201,23 @@
+ 		i2s_channel_disable(audioOut->tx_handle);
+ 		i2s_del_channel(audioOut->tx_handle);
+ 		audioOut->tx_handle = NULL;
++		if (audioOut->diagCalls || audioOut->stagingOffset)
++			printf("[AUDIO-R01] hz=%u ch=%u bits=%u dma_bytes=%u budget_bytes=%u calls=%u bytes=%u short=%u errors=%u timeout=%u max_us=%u stage_tail=%u\n",
++				(unsigned)audioOut->sampleRate, (unsigned)audioOut->numChannels, (unsigned)audioOut->bitsPerSample,
++				(unsigned)audioOut->dma_buf_size, (unsigned)audioOut->total_dma_buf_size,
++				(unsigned)audioOut->diagCalls, (unsigned)audioOut->diagBytes, (unsigned)audioOut->diagPartial,
++				(unsigned)audioOut->diagErrors, (unsigned)audioOut->diagTimeouts, (unsigned)audioOut->diagMaxUs,
++				(unsigned)audioOut->stagingOffset);
++		if (audioOut->feedSeen)
++			printf("[AUDIO-R03] feed_bytes=%u feed_cb=%u initial_empty=%u first_us=%u partial_cb=%u dry_cb=%u dry_runs=%u max_dry_cb=%u tail_empty=%u max_feed_gap_us=%u heap_start=%u largest_start=%u heap_end=%u largest_end=%u\n",
++				(unsigned)audioOut->feedBytes, (unsigned)audioOut->feedCount,
++				(unsigned)audioOut->feedOpening, (unsigned)audioOut->feedFirstUs,
++				(unsigned)audioOut->feedPartial, (unsigned)audioOut->feedDryClosed,
++				(unsigned)audioOut->feedDryRuns, (unsigned)audioOut->feedDryLongest,
++				(unsigned)audioOut->feedDryPending, (unsigned)audioOut->feedGapMaxUs,
++				(unsigned)audioOut->heapStart, (unsigned)audioOut->largestStart,
++				(unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT),
++				(unsigned)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT));
+ 	}
+ #ifdef MODDEF_AUDIOOUT_I2S_PDM_PIN
+ 	gPDMAudioOutBusy = 0;
+@@ -368,11 +459,52 @@
+ 	}
+ }
+  
++static esp_err_t audioR01Write(AudioOut a, const void *src, size_t n, size_t *written, uint32_t timeout);
++
++// Called only for synchronous mono output closed inside its writable callback.
++// Explicit stop, async playback and out-of-band disconnect stay immediate.
++static void drainR21(AudioOut a)
++{
++ if (!a->inWritable || !a->started || !a->feedBytes || a->task || a->elements ||
++     a->numChannels != 1 || a->bitsPerSample != 16 ||
++     (a->sampleRate != 24000 && a->sampleRate != 16000)) return;
++ __atomic_store_n(&a->draining, 1, __ATOMIC_RELEASE);
++ uint32_t tail = a->stagingOffset;
++ int64_t begin = esp_timer_get_time();
++ int ok = 1;
++ if (a->fifo22) {
++  while(GET22(a->rd22)!=a->wr22 && esp_timer_get_time()-begin<2400000) vTaskDelay(1);
++  if(GET22(a->rd22)!=a->wr22 || a->errors22) ok=0;
++  end22(a);
++ }
++if (tail) {
++  // Staged samples have already been scaled. Only pad the unused suffix.
++  c_memset(a->stagingBuffer + tail, 0, a->dma_buf_size - tail);
++  size_t n = 0;
++  esp_err_t e = audioR01Write(a, a->stagingBuffer, a->dma_buf_size, &n, 200);
++  ok = e == ESP_OK && n == a->dma_buf_size;
++  if (ok) a->stagingOffset = 0;
++ }
++ // A full descriptor rotation since the last successful write covers even
++ // the furthest queued descriptor. Never wait indefinitely on a stalled ISR.
++ uint32_t count = 1 + a->total_dma_buf_size / a->dma_buf_size;
++ int64_t limit = esp_timer_get_time() + 350000 + (int64_t)count * a->dma_buf_size * 500000 / a->sampleRate;
++ uint32_t elapsed;
++ while ((elapsed = __atomic_load_n(&a->sentCount, __ATOMIC_ACQUIRE) - a->lastWriteCount) < count) {
++  if (esp_timer_get_time() >= limit) { ok = 0; break; }
++  vTaskDelay(1);
++ }
++ printf("[AUDIO-R21] tail=%u eof=%u target=%u wait_us=%u ok=%u\n",
++  (unsigned)tail,(unsigned)elapsed,(unsigned)count,(unsigned)(esp_timer_get_time()-begin),(unsigned)ok);
++ fflush(stdout);
++}
++
+ void xs_audioout_close_(xsMachine *the)
+ {
+ 	AudioOut audioOut = xsmcGetHostData(xsThis);
+ 	if (audioOut && xsmcGetHostDataValidate(xsThis, (void *)&xsAudioOutHooks)) {
+-		xsForget(audioOut->obj);
++		drainR21(audioOut);
++xsForget(audioOut->obj);
+ 		
+ #if !mxUseGCCAtomics
+ 		uint8_t useCount = --audioOut->useCount;
+@@ -387,6 +519,32 @@
+ 	}
+ }
+  
++static void feedR03(AudioOut a, uint32_t taken, uint32_t offered, uint32_t now)
++{
++	a->feedCount++;
++	if (!taken) {
++		if (a->feedSeen) a->feedDryPending++;
++		else a->feedOpening++;
++		return;
++	}
++	if (taken < offered) a->feedPartial++;
++	if (!a->feedSeen) {
++		a->feedSeen = 1;
++		a->feedFirstUs = now - a->feedStartUs;
++	}
++	else {
++		uint32_t gap = now - a->feedLastUs;
++		if (gap > a->feedGapMaxUs) a->feedGapMaxUs = gap;
++		if (a->feedDryPending) {
++			a->feedDryClosed += a->feedDryPending;
++			a->feedDryRuns++;
++			if (a->feedDryPending > a->feedDryLongest) a->feedDryLongest = a->feedDryPending;
++			a->feedDryPending = 0;
++		}
++	}
++	a->feedLastUs = now;
++}
++
+ void xs_audioout_start_(xsMachine *the)
+ {
+ 	AudioOut audioOut = xsmcGetHostDataValidate(xsThis, (void *)&xsAudioOutHooks);
+@@ -395,7 +553,14 @@
+ 	if (audioOut->started)
+ 		return;
+ 
+-	// prime IDF buffers
++	if (audioOut->onWritable && !audioOut->feedStartUs) {
++		audioOut->heapStart = heap_caps_get_free_size(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
++		audioOut->largestStart = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL | MALLOC_CAP_8BIT);
++		audioOut->feedStartUs = (uint32_t)esp_timer_get_time();
++	}
++	begin22(audioOut);
++ PUT22(audioOut->mode22,audioOut->fifo22!=NULL);
++// prime IDF buffers
+ 	size_t ignore = 0;
+ 	i2s_channel_preload_data(audioOut->tx_handle, &ignore, 0, &ignore);
+ 
+@@ -404,7 +569,7 @@
+ 		xsUnknownError("can't enable %d", (int)err);
+ 
+ 	audioOut->started = true;
+-	audioOut->bytesWritable = audioOut->total_dma_buf_size;
++ if (!audioOut->fifo22) audioOut->bytesWritable = audioOut->total_dma_buf_size;
+ 
+ 	if (!audioOut->callbackPending /* && audioOut->onWritable */) {
+ 		audioOut->callbackPending = true;
+@@ -420,7 +585,8 @@
+ 	if (!audioOut->started)
+ 		return;
+ 
+-	i2s_channel_disable(audioOut->tx_handle);
++	end22(audioOut); PUT22(audioOut->mode22,0);
++i2s_channel_disable(audioOut->tx_handle);
+ 	audioOut->started = false;
+ 	audioOut->bytesWritable = audioOut->total_dma_buf_size;
+ 	audioOut->stagingOffset = 0;
+@@ -444,6 +610,7 @@
+ 	err = doWrite(audioOut, buffer, requested);
+ 	if (err)
+ 		xsUnknownError("write failed %d", (int)err);
++	if (audioOut->onWritable) audioOut->feedBytes += requested;
+ }
+  
+  void xs_audioout_writeAsync_(xsMachine *the)
+@@ -557,12 +724,17 @@
+ 	AudioOut audioOut = user_ctx;
+ 	BaseType_t higherPriorityTaskWoken = pdFALSE;
+ 
++__atomic_add_fetch(&audioOut->sentCount, 1, __ATOMIC_RELEASE);
++ if (__atomic_load_n(&audioOut->draining, __ATOMIC_ACQUIRE)) return false;
++if (!GET22(audioOut->mode22)) {
+ //@@ entire operation on audioOut->bytesWritable should be atomic
+ 	uint32_t bytesWritable = __atomic_add_fetch(&audioOut->bytesWritable, event->size, __ATOMIC_SEQ_CST);
+ 	if (bytesWritable > audioOut->total_dma_buf_size)
+ 		audioOut->bytesWritable = audioOut->total_dma_buf_size;
+ 
+-	if (audioOut->elements) {
++	}
++
++if (audioOut->elements) {
+ 		AudioOutElement walker;
+ 		uint32_t bytesAvailable = 0;
+ 		for (walker = audioOut->elements; NULL != walker; walker = walker->next) {
+@@ -602,7 +774,9 @@
+ 	audioOut->callbackPending = false;
+ 	xsBeginHost(the);
+ 
+-	if (audioOut->bytesWritable) {
++	if(audioOut->fifo22)
++  audioOut->bytesWritable=(FIFO22-(audioOut->wr22-GET22(audioOut->rd22)))*audioOut->dma_buf_size;
++if (audioOut->bytesWritable) {
+ 		AudioOutElement element;
+ 		if (audioOut->onWritable) {
+ 			uint32_t bytesWritable = audioOut->bytesWritable;
+@@ -616,13 +790,20 @@
+ 			}
+ 
+ 			if (bytesWritable) {
++				audioOut->inWritable = 1;
++uint32_t before = audioOut->feedBytes;
++				uint32_t offered = audioOut->bytesWritable - audioOut->stagingOffset;
+ 				xsTry {
+-					xsmcSetInteger(xsResult, audioOut->bytesWritable - audioOut->stagingOffset);
++					xsmcSetInteger(xsResult, offered);
+ 					xsCallFunction1(xsReference(audioOut->onWritable), audioOut->obj, xsResult);
+ 				}
+ 				xsCatch {
+ 				}
+ 				if (audioOut->useCount == 0) goto abort;
++				audioOut->inWritable = 0;
++                if (!audioOut->tx_handle) goto abort;
++if (audioOut->feedStartUs)
++					feedR03(audioOut, audioOut->feedBytes - before, offered, (uint32_t)esp_timer_get_time());
+ 			}
+ 		}
+ 		
+@@ -688,6 +869,25 @@
+ 
+ }
+ 
++/* Private lab metrics. No PCM capture and no writes to the network. */
++static esp_err_t audioR01Write(AudioOut a, const void *src, size_t n, size_t *written, uint32_t timeout)
++{
++	uint32_t us = (uint32_t)esp_timer_get_time();
++	*written = 0;
++	esp_err_t e = a->started ? i2s_channel_write(a->tx_handle, src, n, written, timeout)
++		: i2s_channel_preload_data(a->tx_handle, src, n, written);
++	if (*written) a->lastWriteCount = __atomic_load_n(&a->sentCount, __ATOMIC_ACQUIRE);
++us = (uint32_t)esp_timer_get_time() - us;
++	__atomic_fetch_add(&a->diagCalls, 1, __ATOMIC_RELAXED);
++	__atomic_fetch_add(&a->diagBytes, (uint32_t)*written, __ATOMIC_RELAXED);
++	if (*written != n) __atomic_fetch_add(&a->diagPartial, 1, __ATOMIC_RELAXED);
++	if (e != ESP_OK) __atomic_fetch_add(&a->diagErrors, 1, __ATOMIC_RELAXED);
++	if (e == ESP_ERR_TIMEOUT) __atomic_fetch_add(&a->diagTimeouts, 1, __ATOMIC_RELAXED);
++	uint32_t m = __atomic_load_n(&a->diagMaxUs, __ATOMIC_RELAXED);
++	while ((m < us) && !__atomic_compare_exchange_n(&a->diagMaxUs, &m, us, 1, __ATOMIC_RELAXED, __ATOMIC_RELAXED)) {}
++	return e;
++}
++
+ esp_err_t doWrite(AudioOut audioOut, void *buffer, xsUnsignedValue requested)
+ {
+ 	esp_err_t err = ESP_OK;
+@@ -697,10 +897,7 @@
+ 	while (requested > 0 && ESP_OK == err) {
+ 		if ((256 == audioOut->volumeFixed) && (0 == audioOut->stagingOffset) && (requested >= audioOut->dma_buf_size)) {
+ 			size_t bytes_written;
+-			if (audioOut->started)
+-				err = i2s_channel_write(audioOut->tx_handle, src, audioOut->dma_buf_size, &bytes_written, kTimeout);
+-			else
+-				err = i2s_channel_preload_data(audioOut->tx_handle, src, audioOut->dma_buf_size, &bytes_written);
++			err = queue22(audioOut, src, audioOut->dma_buf_size, &bytes_written, kTimeout);
+ 			__atomic_fetch_sub(&audioOut->bytesWritable, audioOut->dma_buf_size, __ATOMIC_SEQ_CST);
+ 			src += audioOut->dma_buf_size;
+ 			requested -= audioOut->dma_buf_size;
+@@ -726,10 +923,7 @@
+ 
+ 			if (audioOut->stagingOffset == audioOut->dma_buf_size) {
+ 				size_t bytes_written;
+-				if (audioOut->started)
+-					err = i2s_channel_write(audioOut->tx_handle, audioOut->stagingBuffer, audioOut->dma_buf_size, &bytes_written, kTimeout);
+-				else
+-					err = i2s_channel_preload_data(audioOut->tx_handle, audioOut->stagingBuffer, audioOut->dma_buf_size, &bytes_written);
++				err = queue22(audioOut, audioOut->stagingBuffer, audioOut->dma_buf_size, &bytes_written, kTimeout);
+ 				__atomic_fetch_sub(&audioOut->bytesWritable, audioOut->dma_buf_size, __ATOMIC_SEQ_CST);
+ 				audioOut->stagingOffset = 0;
+ 			}

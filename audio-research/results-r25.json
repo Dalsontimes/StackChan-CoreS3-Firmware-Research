@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "platform": "M5Stack StackChan / CoreS3 ESP32-S3",
+  "version": "R25",
+  "case": "one device; four XiaoZhi reply intervals",
+  "units": "ms unless named otherwise",
+  "input": {
+    "sample_rate_hz": 16000
+  },
+  "output": {
+    "sample_rate_hz": 24000,
+    "channels": 1,
+    "bits": 16,
+    "opus_packet_audio_ms": 60,
+    "measured_tempo_ratio": 0.9302
+  },
+  "config": {
+    "fifo_blocks": 40,
+    "bytes_per_block": 2048,
+    "initial_threshold_blocks": 39,
+    "initial_wait_limit_ms": 2150,
+    "gap_threshold_ms": 256,
+    "early_window_write_intervals": 70
+  },
+  "observations": [
+    {
+      "packets": 99,
+      "out_s": 6.39,
+      "decode_max_ms": 36.6,
+      "early_write_interval_max_ms": 43.66,
+      "overall_write_interval_max_ms": 43.66,
+      "intervals_over_threshold": 0,
+      "first_gap_block": 0,
+      "prime_blocks": 18,
+      "dry_runs": 0,
+      "queued_blocks": 151,
+      "processed_by_pump": 151,
+      "device_reported_tail_ok": true
+    },
+    {
+      "packets": 90,
+      "out_s": 5.8,
+      "decode_max_ms": 37.655,
+      "early_write_interval_max_ms": 50.964,
+      "overall_write_interval_max_ms": 50.964,
+      "intervals_over_threshold": 0,
+      "first_gap_block": 0,
+      "prime_blocks": 39,
+      "dry_runs": 0,
+      "queued_blocks": 137,
+      "processed_by_pump": 137,
+      "device_reported_tail_ok": true
+    },
+    {
+      "packets": 139,
+      "out_s": 8.97,
+      "decode_max_ms": 38.235,
+      "early_write_interval_max_ms": 43.872,
+      "overall_write_interval_max_ms": 1135.973,
+      "intervals_over_threshold": 1,
+      "first_gap_block": 183,
+      "prime_blocks": 39,
+      "dry_runs": 7,
+      "queued_blocks": 212,
+      "processed_by_pump": 212,
+      "device_reported_tail_ok": true
+    },
+    {
+      "packets": 652,
+      "out_s": 42.05,
+      "decode_max_ms": 38.178,
+      "early_write_interval_max_ms": 43.626,
+      "overall_write_interval_max_ms": 47.211,
+      "intervals_over_threshold": 0,
+      "first_gap_block": 0,
+      "prime_blocks": 40,
+      "dry_runs": 2,
+      "queued_blocks": 987,
+      "processed_by_pump": 987,
+      "device_reported_tail_ok": true
+    }
+  ],
+  "notes": [
+    "Write completion intervals are not measured audible silence.",
+    "Processed count advances even on write error; check I2S and pump error counters separately.",
+    "HANI audible improvement is user observation without a comparable numeric run.",
+    "This capture does not prove all audible crackles or dropouts have been eliminated."
+  ]
+}

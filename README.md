@@ -27,3 +27,7 @@ These are host-side mock tests, not hardware certification. No SD or flash write
 [한국어](docs/SD-IO-KO.md) · [English](docs/SD-IO-EN.md)
 
 Run `node tests/test-file-io.mjs` and `node tests/test-speed.mjs` for additional host mocks.
+
+## Speech playback / 음성 재생 안정화
+
+[한국어 연구 결과](audio-research/README.md) · [English implementation and source patches](audio-research/IMPLEMENTATION.md) · [Machine-readable R25 results](audio-research/results-r25.json)
